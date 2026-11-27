@@ -55,10 +55,6 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-function plural(count, word) {
-  return count === 1 ? word : word + 's';
-}
-
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function parts(iso) {
@@ -102,36 +98,58 @@ export function scoreOf(deal) {
   else if (discount >= 15 && gap >= -8) verdict = 'Fair';
 
   const numeric = clamp(Math.round(38 + discount * 0.42 + clamp(gap, -18, 18) * 0.9), 5, 98);
-  const roundedDiscount = Math.round(discount);
-  const roundedMedian = Math.round(categoryMedian);
-  const roundedGap = Math.round(Math.abs(gap));
-  const relation = gap >= 0
-    ? `${roundedGap} ${plural(roundedGap, 'point')} above`
-    : `${roundedGap} ${plural(roundedGap, 'point')} below`;
+  const shownDiscount = discount.toFixed(1);
+  const shownMedian = categoryMedian.toFixed(1);
+  const gapShown = Number(shownDiscount) - Number(shownMedian);
+  const shownGap = Math.abs(gapShown).toFixed(1);
+  const relation = gapShown >= 0
+    ? `${shownGap} points above`
+    : `${shownGap} points below`;
 
   let reason;
   if (verdict === 'Standout') {
-    reason = `${roundedDiscount}% off is ${relation} the ${roundedMedian}% median for ${deal.category}. That is a standout drop.`;
+    reason = `${shownDiscount}% off is ${relation} the ${shownMedian}% median for ${deal.category}. That is a standout drop.`;
   } else if (verdict === 'Strong') {
-    reason = `${roundedDiscount}% off is ${relation} the ${roundedMedian}% median for ${deal.category}. A strong low.`;
+    reason = `${shownDiscount}% off is ${relation} the ${shownMedian}% median for ${deal.category}. A strong low.`;
   } else if (verdict === 'Fair') {
     reason = gap >= 0
-      ? `${roundedDiscount}% off sits ${relation} the ${roundedMedian}% median for ${deal.category}. Fair rather than exceptional.`
-      : `${roundedDiscount}% off is ${relation} the ${roundedMedian}% median for ${deal.category}. Deep, but routine for this category.`;
+      ? `${shownDiscount}% off sits ${relation} the ${shownMedian}% median for ${deal.category}. Fair rather than exceptional.`
+      : `${shownDiscount}% off is ${relation} the ${shownMedian}% median for ${deal.category}. Deep, but routine for this category.`;
   } else {
-    reason = `${roundedDiscount}% off is ${relation} the ${roundedMedian}% median for ${deal.category}. Treat this as a routine or inflated sale.`;
+    reason = `${shownDiscount}% off is ${relation} the ${shownMedian}% median for ${deal.category}. Treat this as a routine or inflated sale.`;
   }
 
   const result = {
     discount,
     categoryMedian,
     gap,
+    gapShown,
     score: numeric,
     verdict,
     reason,
   };
   scoreCache.set(deal.id, result);
   return result;
+}
+
+export function displayTitle(deal) {
+  let title = String(deal.title || '').replace(/\s+/g, ' ').trim();
+  const parts = title.split(' ');
+  const last = parts[parts.length - 1] || '';
+  const code = /^[A-Z0-9][A-Z0-9-]{5,}$/.test(last) && /[0-9]/.test(last);
+  if (code && parts.length > 3 && title.length > 40) {
+    title = parts.slice(0, -1).join(' ');
+  }
+  return title.replace(/[\s,;:|/\-]+$/, '').trim();
+}
+
+export function sourceLabel(deal) {
+  const raw = String(deal.source || 'eBay Deals');
+  if (/^eBay Deals/i.test(raw)) return 'eBay Deals (ebay.com/deals)';
+  return raw
+    .replace(/,\s*read\s+.*$/i, '')
+    .replace(/\s*-\s*save\s.*$/i, '')
+    .trim() || 'eBay Deals';
 }
 
 export function boardStats(list) {

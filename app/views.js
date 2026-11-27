@@ -7,10 +7,12 @@ import {
   checkDay,
   checkStamp,
   discountOf,
+  displayTitle,
   escapeHTML,
   medianFor,
   money,
   scoreOf,
+  sourceLabel,
 } from './format.js';
 import { arrowIcon, categoryIcon, externalIcon, searchIcon } from './icons.js';
 
@@ -92,10 +94,10 @@ function cardHTML(deal, index) {
     </div>
     <div class="card-body">
       <span class="card-cat">${categoryIcon(deal.category)}${escapeHTML(deal.category)}</span>
-      <h2 class="card-title">${escapeHTML(deal.title)}</h2>
+      <h2 class="card-title">${escapeHTML(displayTitle(deal))}</h2>
       <p class="card-meta"><b>${escapeHTML(deal.store)}</b> <span aria-hidden="true">&middot;</span> ${escapeHTML(deal.category)}</p>
       <div class="price-row"><strong class="price">${money(deal.price)}</strong><s class="was">${money(deal.was)}</s></div>
-      <div class="card-foot"><span class="checked">Checked ${checkDay(deal.checked).replace(/ \d{4}$/, '')} &middot; ${checkClock(deal.checked)}</span><span class="go">Deal page</span></div>
+      <div class="card-foot"><span class="checked">eBay Deals &middot; ${checkDay(deal.checked).replace(/ \d{4}$/, '')} ${checkClock(deal.checked)}</span><span class="go">Deal page</span></div>
     </div>
   </a>
 </article>`;
@@ -152,15 +154,15 @@ export function boardHTML(deals, state) {
   <div class="mast-inner">
     <a class="brand" href="#/" aria-label="DROP TRACE home"><span class="brand-word">DROP <em>TRACE</em></span><span class="brand-tag">BF26 deal index</span></a>
     <p class="promise">Black Friday deals, traced to the price the store posted.</p>
-    <div class="checked-line"><span class="pulse" aria-hidden="true"></span><span>Prices checked ${checkDay(checked)}, ${checkClock(checked)}</span></div>
+    <div class="checked-line"><span class="pulse" aria-hidden="true"></span><span>eBay Deals read ${checkDay(checked)}, ${checkClock(checked)}</span></div>
   </div>
 </header>
 
 <section class="stats" aria-label="Board stats">
-  <div class="stat"><b>${stats.total}</b><span>deals traced</span></div>
+  <div class="stat"><b>${stats.total}</b><span>listings read</span></div>
   <div class="stat"><b>${stats.median}%</b><span>median discount</span></div>
   <div class="stat best"><b>${stats.best}%</b><span>best discount</span></div>
-  <div class="stat"><b>${stats.stores}</b><span>stores</span></div>
+  <div class="stat"><b>${stats.stores}</b><span>stores swept</span></div>
   <div class="stat shown"><b id="stat-shown">${visible.length}</b><span>shown now</span></div>
 </section>
 
@@ -192,7 +194,7 @@ export function boardHTML(deals, state) {
       <span class="filter-label">Discount</span>
       ${discountChips}
     </div>
-    <div class="check-stamp"><span class="pulse" aria-hidden="true"></span>All prices read ${checkDay(checked)}, ${checkClock(checked)}</div>
+    <div class="check-stamp"><span class="pulse" aria-hidden="true"></span>Read from eBay Deals &middot; ${checkDay(checked).replace(/ \d{4}$/, '')} ${checkClock(checked)}</div>
   </div>
 </section>
 
@@ -238,7 +240,7 @@ function compareHTML(deal, deals) {
       <td>${escapeHTML(condition)}</td>
       <td>${money(other.price)}</td>
       <td><s>${money(other.was)}</s></td>
-      <td>${Math.round(score.discount)}%</td>
+      <td>${score.discount.toFixed(1)}%</td>
     </tr>`;
   }).join('');
   return `<section class="compare">
@@ -278,15 +280,15 @@ function railHTML(deal, deals) {
 
 export function dealHTML(deal, deals) {
   const score = scoreOf(deal);
-  const off = Math.round(score.discount);
+  const off = score.discount.toFixed(1);
   const saved = Math.max(0, Number(deal.was) - Number(deal.price));
   const verdictClass = score.verdict.toLowerCase();
-  const categoryMedian = Math.round(score.categoryMedian);
-  const gap = score.gap;
+  const gap = score.gapShown;
   const gapLabel = `${gap >= 0 ? '+' : ''}${gap.toFixed(1)} pts`;
   const condition = deal.condition || 'Not stated in title';
   const promo = deal.promo || '';
   const checked = deal.checked;
+  const source = sourceLabel(deal);
 
   const sidePanel = promo
     ? `<section class="panel promo-panel">
@@ -298,7 +300,7 @@ export function dealHTML(deal, deals) {
         <h2>How this was checked</h2>
         <dl class="source-list">
           <div><dt>Price checked</dt><dd>${checkStamp(checked)}</dd></div>
-          <div><dt>Read from</dt><dd>${escapeHTML(deal.source)}</dd></div>
+          <div><dt>Read from</dt><dd>${escapeHTML(source)}</dd></div>
           <div><dt>Listing</dt><dd>eBay item ${escapeHTML(deal.id)}</dd></div>
         </dl>
         <p>The sale price and the previous price are the two prices eBay posted on the tile. No estimate, coupon math or cross-store guess is added.</p>
@@ -308,7 +310,7 @@ export function dealHTML(deal, deals) {
   <div class="mast-inner">
     <a class="brand" href="#/" aria-label="DROP TRACE home"><span class="brand-word">DROP <em>TRACE</em></span><span class="brand-tag">BF26 deal index</span></a>
     <p class="promise">Black Friday deals, traced to the price the store posted.</p>
-    <div class="checked-line"><span class="pulse" aria-hidden="true"></span><span>Prices checked ${checkDay(checked)}, ${checkClock(checked)}</span></div>
+    <div class="checked-line"><span class="pulse" aria-hidden="true"></span><span>eBay Deals read ${checkDay(checked)}, ${checkClock(checked)}</span></div>
   </div>
 </header>
 
@@ -321,12 +323,13 @@ export function dealHTML(deal, deals) {
 
   <section class="deal-hero">
     <div class="deal-media">
-      <img src="${escapeHTML(deal.img)}" alt="${escapeHTML(deal.title)}" width="320" height="320" fetchpriority="high" decoding="async">
-      <span class="deal-flag${score.verdict === 'Standout' ? ' hot' : ''}">${off}% off the posted usual price</span>
+      <div class="media-frame">
+        <img src="${escapeHTML(deal.img)}" alt="${escapeHTML(deal.title)}" width="320" height="320" fetchpriority="high" decoding="async">
+      </div>
     </div>
     <div class="deal-intro">
-      <p class="eyebrow">${categoryIcon(deal.category)}${escapeHTML(deal.category)} <span aria-hidden="true">/</span> ${escapeHTML(deal.store)}</p>
-      <h1 class="deal-title">${escapeHTML(deal.title)}</h1>
+      <p class="eyebrow">${categoryIcon(deal.category)}${escapeHTML(deal.category)} <span aria-hidden="true">/</span> deal detail</p>
+      <h1 class="deal-title">${escapeHTML(displayTitle(deal))}</h1>
       <p class="deal-sold">Sold by <b>${escapeHTML(deal.store)}</b> <span aria-hidden="true">&middot;</span> Condition: ${escapeHTML(condition)}</p>
 
       <div class="price-panel">
@@ -337,20 +340,18 @@ export function dealHTML(deal, deals) {
       <div class="score-panel ${verdictClass}">
         <div class="big-score">${score.score}<small>/100</small></div>
         <div class="score-copy">
-          <span class="verdict ${verdictClass}">${score.verdict}</span>
+          <span class="verdict ${verdictClass}">${VERDICT_WORD[score.verdict] || score.verdict}</span>
           <h2>Deal score</h2>
           <p>${escapeHTML(score.reason)}</p>
-          <div class="score-math"><span>Discount ${Math.round(score.discount)}%</span><span>${escapeHTML(deal.category)} median ${categoryMedian}%</span><span>Gap ${gapLabel}</span></div>
+          <div class="score-math"><span>Discount ${score.discount.toFixed(1)}%</span><span>${escapeHTML(deal.category)} median ${score.categoryMedian.toFixed(1)}%</span><span>Gap ${gapLabel}</span></div>
         </div>
       </div>
 
       <a class="open-btn" href="${escapeHTML(deal.url)}" target="_blank" rel="noopener">Open at ${escapeHTML(deal.store)} ${externalIcon()}</a>
 
       <dl class="meta">
-        <div><dt>Store</dt><dd>${escapeHTML(deal.store)}</dd></div>
-        <div><dt>Condition</dt><dd>${escapeHTML(condition)}</dd></div>
         <div><dt>Price checked</dt><dd>${checkStamp(checked)}</dd></div>
-        <div><dt>Read from</dt><dd>${escapeHTML(deal.source)}</dd></div>
+        <div><dt>Read from</dt><dd>${escapeHTML(source)}</dd></div>
         <div><dt>Listing</dt><dd>eBay item ${escapeHTML(deal.id)}</dd></div>
       </dl>
     </div>
@@ -363,7 +364,7 @@ export function dealHTML(deal, deals) {
       <div class="math-line"><span>Sale price</span><b>${money(deal.price)}</b></div>
       <div class="math-line"><span>Amount saved</span><b>${money(saved)}</b></div>
       <div class="math-line"><span>Discount</span><b>${score.discount.toFixed(1)}% off</b></div>
-      <p class="math-note">${money(saved)} divided by ${money(deal.was)} is ${score.discount.toFixed(1)}% off. That discount is compared with the ${escapeHTML(deal.category)} median of ${categoryMedian}%, a gap of ${gapLabel}.</p>
+      <p class="math-note">${money(saved)} divided by ${money(deal.was)} is ${score.discount.toFixed(1)}% off. That discount is compared with the ${escapeHTML(deal.category)} median of ${score.categoryMedian.toFixed(1)}%, a gap of ${gapLabel}.</p>
     </section>
     ${sidePanel}
   </div>
