@@ -432,7 +432,8 @@ s { text-decoration-thickness: 1.5px; }
   padding: 0 20px 56px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 11px;
+  column-gap: 11px;
+  row-gap: 32px;
 }
 
 .deal-card {
@@ -552,7 +553,7 @@ s { text-decoration-thickness: 1.5px; }
 .card-meta {
   margin: 0;
   color: var(--paper-mute);
-  font-size: 11.5px;
+  font-size: 12.5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -584,7 +585,7 @@ s { text-decoration-thickness: 1.5px; }
   padding-top: 6px;
   border-top: 1px solid rgba(26, 28, 22, 0.14);
   color: var(--paper-mute);
-  font: 10px/1 var(--mono);
+  font: 12px/1 var(--mono);
 }
 .card-foot .checked {
   color: var(--paper-ink);
