@@ -1,46 +1,391 @@
-// HTML for each page, built from the deal data. Every value is escaped before it goes into the page.
+// The two pages: the deal board and a single deal. Every string that comes from
+// the parsed eBay data is escaped before it reaches the page.
 
-const escape = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const usd = (n) => `$${n.toLocaleString('en-US')}`;
-const percentOff = (d) => Math.round((1 - d.price / d.was) * 100);
-const day = (iso) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC';
+import {
+  boardStats,
+  checkClock,
+  checkDay,
+  checkStamp,
+  discountOf,
+  escapeHTML,
+  medianFor,
+  money,
+  scoreOf,
+} from './format.js';
+import { arrowIcon, categoryIcon, externalIcon, searchIcon } from './icons.js';
 
-export function rows(deals, query) {
-  const q = query.trim().toLowerCase();
-  const shown = deals.filter((d) => q === '' || `${d.title} ${d.store} ${d.category}`.toLowerCase().includes(q));
-  if (shown.length === 0) return '<li>No deal matches.</li>';
-  return shown
-    .map(
-      (d) => `<li>
-  <a href="#/deal/${encodeURIComponent(d.id)}">${escape(d.title)}</a>
-  <span>${escape(d.store)}</span>
-  <span>${usd(d.price)} <s>${usd(d.was)}</s></span>
-  <span>${percentOff(d)}% off</span>
-</li>`,
-    )
+const CATEGORY_ORDER = ['Tech', 'Home', 'Fashion', 'Beauty', 'Outdoors', 'Fitness', 'Toys', 'Other'];
+const DISCOUNTS = [
+  { value: 0, label: 'Any discount' },
+  { value: 20, label: '20% or more' },
+  { value: 40, label: '40% or more' },
+  { value: 50, label: '50% or more' },
+  { value: 60, label: '60% or more' },
+];
+const SORTS = [
+  { value: 'score', label: 'Deal score' },
+  { value: 'discount', label: 'Biggest discount' },
+  { value: 'price', label: 'Price low to high' },
+  { value: 'checked', label: 'Recently checked' },
+];
+
+export const DEFAULT_STATE = { q: '', category: 'All', discount: 0, store: 'All', sort: 'score' };
+
+function uniqueStores(deals) {
+  const counts = new Map();
+  for (const deal of deals) counts.set(deal.store, (counts.get(deal.store) || 0) + 1);
+  return [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+function categoryCounts(deals) {
+  const counts = new Map();
+  for (const deal of deals) counts.set(deal.category, (counts.get(deal.category) || 0) + 1);
+  return counts;
+}
+
+export function filterDeals(deals, state) {
+  const tokens = state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const out = deals.filter((deal) => {
+    if (state.category !== 'All' && deal.category !== state.category) return false;
+    if (state.store !== 'All' && deal.store !== state.store) return false;
+    if (discountOf(deal) < state.discount) return false;
+    if (tokens.length) {
+      const haystack = `${deal.title} ${deal.store} ${deal.category}`.toLowerCase();
+      if (!tokens.every((token) => haystack.includes(token))) return false;
+    }
+    return true;
+  });
+
+  out.sort((a, b) => {
+    if (state.sort === 'discount') return discountOf(b) - discountOf(a) || a.price - b.price;
+    if (state.sort === 'price') return a.price - b.price || discountOf(b) - discountOf(a);
+    if (state.sort === 'checked') {
+      const time = new Date(b.checked).getTime() - new Date(a.checked).getTime();
+      return time || scoreOf(b).score - scoreOf(a).score;
+    }
+    return scoreOf(b).score - scoreOf(a).score || discountOf(b) - discountOf(a) || a.price - b.price;
+  });
+  return out;
+}
+
+export function countLine(shown, total) {
+  return `Showing ${shown} of ${total} deals`;
+}
+
+const VERDICT_WORD = { Standout: 'Great deal', Strong: 'Good deal', Fair: 'Fair price', Thin: 'Thin deal' };
+
+function cardHTML(deal, index) {
+  const score = scoreOf(deal);
+  const off = Math.round(score.discount);
+  const verdictClass = score.verdict.toLowerCase();
+  const verdict = VERDICT_WORD[score.verdict] || score.verdict;
+  const loading = index < 8 ? 'eager' : 'lazy';
+  const priority = index < 4 ? 'high' : 'auto';
+  return `<article class="deal-card">
+  <a class="card-link" href="#/deal/${encodeURIComponent(deal.id)}" aria-label="${escapeHTML(deal.title)} at ${escapeHTML(deal.store)}, ${off}% off, deal score ${score.score}">
+    <div class="card-media">
+      <img src="${escapeHTML(deal.img)}" alt="${escapeHTML(deal.title)}" width="320" height="320" loading="${loading}" fetchpriority="${priority}" decoding="async">
+      <span class="flag${score.verdict === 'Standout' ? ' hot' : ''}">${off}% off</span>
+      <span class="score ${verdictClass}" title="Deal score ${score.score} of 100: ${verdict}"><span class="score-label">Deal score</span><b>${score.score}</b><small>${verdict}</small></span>
+    </div>
+    <div class="card-body">
+      <span class="card-cat">${categoryIcon(deal.category)}${escapeHTML(deal.category)}</span>
+      <h2 class="card-title">${escapeHTML(deal.title)}</h2>
+      <p class="card-meta"><b>${escapeHTML(deal.store)}</b> <span aria-hidden="true">&middot;</span> ${escapeHTML(deal.category)}</p>
+      <div class="price-row"><strong class="price">${money(deal.price)}</strong><s class="was">${money(deal.was)}</s></div>
+      <div class="card-foot"><span class="checked">Checked ${checkClock(deal.checked)}</span><span class="go">Deal page</span></div>
+    </div>
+  </a>
+</article>`;
+}
+
+export function dealGridHTML(list) {
+  if (list.length === 0) {
+    return `<div class="no-results">
+  <strong>No deal matches those filters.</strong>
+  <span>Clear the search or widen the discount floor.</span>
+  <a href="#/">Reset the board</a>
+</div>`;
+  }
+  return list.map(cardHTML).join('\n');
+}
+
+function chip(label, value, active, extra = '') {
+  return `<button type="button" class="chip${active ? ' active' : ''}" data-value="${escapeHTML(String(value))}" aria-pressed="${active}">${escapeHTML(label)}${extra}</button>`;
+}
+
+function storeOptions(deals, selected) {
+  return uniqueStores(deals)
+    .map(({ name, count }) => `<option value="${escapeHTML(name)}"${name === selected ? ' selected' : ''}>${escapeHTML(name)} (${count})</option>`)
     .join('');
 }
 
-export function list(deals) {
-  return `<h1>Black Friday deals</h1>
-<p><label>Search <input type="search"></label></p>
-<ul class="deals">${rows(deals, '')}</ul>`;
+function sortOptions(selected) {
+  return SORTS
+    .map((sort) => `<option value="${sort.value}"${sort.value === selected ? ' selected' : ''}>${escapeHTML(sort.label)}</option>`)
+    .join('');
 }
 
-export function deal(d) {
-  return `<p><a href="#/">&larr; All deals</a></p>
-<h1>${escape(d.title)}</h1>
-<dl>
-  <dt>Store</dt><dd>${escape(d.store)}</dd>
-  <dt>Category</dt><dd>${escape(d.category)}</dd>
-  <dt>Price</dt><dd>${usd(d.price)}, usually ${usd(d.was)} (${percentOff(d)}% off)</dd>
-  <dt>Checked</dt><dd>${day(d.checked)}</dd>
-  <dt>Read in</dt><dd>${escape(d.source)}</dd>
-</dl>
-<p><a href="${escape(d.url)}" rel="noopener">Find it at ${escape(d.store)}</a></p>`;
+function footerHTML() {
+  return `<footer class="site-foot">
+  <p><b>DROP TRACE</b> reads the tile price and the previous price eBay posted. It never estimates a usual price and never invents a store link. Confirm condition, shipping and returns on the listing before you buy.</p>
+  <p>Source page: <a href="https://www.ebay.com/deals" rel="noopener" target="_blank">eBay Deals</a>. Board built 27 Nov 2026.</p>
+</footer>`;
 }
 
-export function missing() {
-  return `<h1>Not found</h1>
-<p>There is no deal at this address. <a href="#/">See all deals</a>.</p>`;
+export function boardHTML(deals, state) {
+  const stats = boardStats(deals);
+  const counts = categoryCounts(deals);
+  const visible = filterDeals(deals, state);
+  const checked = deals[0] ? deals[0].checked : '';
+  const sortLabel = SORTS.find((sort) => sort.value === state.sort)?.label || 'Deal score';
+  const categoryChips = [`<button type="button" class="chip${state.category === 'All' ? ' active' : ''}" data-value="All" aria-pressed="${state.category === 'All'}">All <span class="n">${deals.length}</span></button>`]
+    .concat(CATEGORY_ORDER.map((category) => chip(category, category, state.category === category, ` <span class="n">${counts.get(category) || 0}</span>`)))
+    .join('');
+  const discountChips = DISCOUNTS
+    .map((option) => chip(option.label, option.value, state.discount === option.value))
+    .join('');
+
+  return `<header class="masthead">
+  <div class="mast-inner">
+    <a class="brand" href="#/" aria-label="DROP TRACE home"><span class="brand-word">DROP <em>TRACE</em></span><span class="brand-tag">BF26 deal index</span></a>
+    <p class="promise">Black Friday deals, traced to the price the store posted.</p>
+    <div class="checked-line"><span class="pulse" aria-hidden="true"></span><span>Prices checked ${checkDay(checked)}, ${checkClock(checked)}</span></div>
+  </div>
+</header>
+
+<section class="stats" aria-label="Board stats">
+  <div class="stat"><b>${stats.total}</b><span>deals traced</span></div>
+  <div class="stat"><b>${stats.median}%</b><span>median discount</span></div>
+  <div class="stat best"><b>${stats.best}%</b><span>best discount</span></div>
+  <div class="stat"><b>${stats.stores}</b><span>stores</span></div>
+  <div class="stat shown"><b id="stat-shown">${visible.length}</b><span>shown now</span></div>
+</section>
+
+<section class="board-tools" aria-label="Search and filters">
+  <div class="search-row">
+    <label class="search-box">
+      <span class="search-icon">${searchIcon()}</span>
+      <span class="sr-only">Search deals</span>
+      <input id="search" type="search" inputmode="search" autocomplete="off" value="${escapeHTML(state.q)}" placeholder="Search product, store or category">
+      <span class="kbd" aria-hidden="true">/</span>
+    </label>
+    <div class="result-count" id="result-count" aria-live="polite">${countLine(visible.length, deals.length)}</div>
+    <div class="select-group">
+      <label class="select-wrap"><span>Store</span><select id="store-select"><option value="All"${state.store === 'All' ? ' selected' : ''}>All stores (${deals.length})</option>${storeOptions(deals, state.store)}</select></label>
+      <label class="select-wrap"><span>Sort</span><select id="sort-select">${sortOptions(state.sort)}</select></label>
+      <button type="button" class="clear-btn" id="clear-filters">Clear filters</button>
+    </div>
+  </div>
+
+  <div class="filters">
+    <div class="filter-group" id="category-chips">
+      <span class="filter-label">Category</span>
+      ${categoryChips}
+    </div>
+  </div>
+
+  <div class="filters">
+    <div class="filter-group" id="discount-chips">
+      <span class="filter-label">Discount</span>
+      ${discountChips}
+    </div>
+    <div class="check-stamp"><span class="pulse" aria-hidden="true"></span>All prices read ${checkDay(checked)}, ${checkClock(checked)}</div>
+  </div>
+</section>
+
+<div class="board-head">
+  <h1>Today's board</h1>
+  <p><b id="result-summary">${countLine(visible.length, deals.length)}</b> <span aria-hidden="true">&middot;</span> Sorted by <span id="sort-label">${escapeHTML(sortLabel)}</span></p>
+</div>
+
+<main class="deal-grid" id="deal-grid">${dealGridHTML(visible)}</main>
+
+${footerHTML()}`;
+}
+
+function familyKey(title) {
+  return title
+    .toLowerCase()
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(/[^a-z0-9+ ]/g, ' ')
+    .replace(/\b(refurbished|certified|open|box|used|excellent|good|very|condition|new|with|without|warranty|unlocked|all|colors|color|band|case|gb|tb|inch|in)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .slice(0, 5)
+    .join(' ');
+}
+
+function familyDeals(deal, deals) {
+  const key = familyKey(deal.title);
+  if (!key) return [deal];
+  return deals.filter((other) => familyKey(other.title) === key);
+}
+
+function compareHTML(deal, deals) {
+  const family = familyDeals(deal, deals);
+  if (family.length < 2) return '';
+  const rows = family.map((other) => {
+    const score = scoreOf(other);
+    const current = other.id === deal.id;
+    const condition = other.condition || 'Not stated';
+    return `<tr${current ? ' class="current"' : ''}>
+      <td><a href="#/deal/${encodeURIComponent(other.id)}">${escapeHTML(other.title)}</a>${current ? ' <span class="current-tag">This deal</span>' : ''}</td>
+      <td>${escapeHTML(other.store)}</td>
+      <td>${escapeHTML(condition)}</td>
+      <td>${money(other.price)}</td>
+      <td><s>${money(other.was)}</s></td>
+      <td>${Math.round(score.discount)}%</td>
+    </tr>`;
+  }).join('');
+  return `<section class="compare">
+  <div class="section-head"><h2>Same product family</h2><span>${family.length} listings on this board</span></div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Listing</th><th>Store</th><th>Condition</th><th>Sale</th><th>Usual</th><th>Off</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>
+</section>`;
+}
+
+function miniCardHTML(deal) {
+  const score = scoreOf(deal);
+  return `<a class="mini-card" href="#/deal/${encodeURIComponent(deal.id)}">
+    <img src="${escapeHTML(deal.img)}" alt="${escapeHTML(deal.title)}" width="80" height="80" loading="lazy" decoding="async">
+    <div>
+      <span class="mini-store">${escapeHTML(deal.store)}</span>
+      <h3>${escapeHTML(deal.title)}</h3>
+      <p><b>${money(deal.price)}</b> <s>${money(deal.was)}</s> <span>${Math.round(score.discount)}% off</span></p>
+    </div>
+  </a>`;
+}
+
+function railHTML(deal, deals) {
+  const more = deals
+    .filter((other) => other.category === deal.category && other.id !== deal.id)
+    .sort((a, b) => scoreOf(b).score - scoreOf(a).score)
+    .slice(0, 8);
+  if (more.length === 0) return '';
+  return `<section class="rail">
+  <div class="section-head"><h2>More ${escapeHTML(deal.category)} deals</h2><a href="#/?cat=${encodeURIComponent(deal.category)}">See all ${escapeHTML(deal.category)}</a></div>
+  <div class="rail-track">${more.map(miniCardHTML).join('')}</div>
+</section>`;
+}
+
+export function dealHTML(deal, deals) {
+  const score = scoreOf(deal);
+  const off = Math.round(score.discount);
+  const saved = Math.max(0, Number(deal.was) - Number(deal.price));
+  const verdictClass = score.verdict.toLowerCase();
+  const categoryMedian = Math.round(score.categoryMedian);
+  const gap = score.gap;
+  const gapLabel = `${gap >= 0 ? '+' : ''}${gap.toFixed(1)} pts`;
+  const condition = deal.condition || 'Not stated in title';
+  const promo = deal.promo || '';
+  const checked = deal.checked;
+
+  const sidePanel = promo
+    ? `<section class="panel promo-panel">
+        <h2>Promo code from the section</h2>
+        <p>The eBay Deals section named this code. The tile price does not include it, so confirm it at checkout.</p>
+        <div class="promo-row"><code>${escapeHTML(promo)}</code><button type="button" class="copy-btn" data-copy="${escapeHTML(promo)}">Copy code</button></div>
+      </section>`
+    : `<section class="panel source-panel">
+        <h2>How this was checked</h2>
+        <dl class="source-list">
+          <div><dt>Price checked</dt><dd>${checkStamp(checked)}</dd></div>
+          <div><dt>Read from</dt><dd>${escapeHTML(deal.source)}</dd></div>
+          <div><dt>Listing</dt><dd>eBay item ${escapeHTML(deal.id)}</dd></div>
+        </dl>
+        <p>The sale price and the previous price are the two prices eBay posted on the tile. No estimate, coupon math or cross-store guess is added.</p>
+      </section>`;
+
+  return `<header class="masthead deal-mast">
+  <div class="mast-inner">
+    <a class="brand" href="#/" aria-label="DROP TRACE home"><span class="brand-word">DROP <em>TRACE</em></span><span class="brand-tag">BF26 deal index</span></a>
+    <p class="promise">Black Friday deals, traced to the price the store posted.</p>
+    <div class="checked-line"><span class="pulse" aria-hidden="true"></span><span>Prices checked ${checkDay(checked)}, ${checkClock(checked)}</span></div>
+  </div>
+</header>
+
+<main class="deal-page">
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="#/">All deals</a><span aria-hidden="true">/</span>
+    <a href="#/?cat=${encodeURIComponent(deal.category)}">${escapeHTML(deal.category)}</a><span aria-hidden="true">/</span>
+    <span>${escapeHTML(deal.store)}</span>
+  </nav>
+
+  <section class="deal-hero">
+    <div class="deal-media">
+      <img src="${escapeHTML(deal.img)}" alt="${escapeHTML(deal.title)}" width="320" height="320" fetchpriority="high" decoding="async">
+      <span class="deal-flag${score.verdict === 'Standout' ? ' hot' : ''}">${off}% off the posted usual price</span>
+    </div>
+    <div class="deal-intro">
+      <p class="eyebrow">${categoryIcon(deal.category)}${escapeHTML(deal.category)} <span aria-hidden="true">/</span> ${escapeHTML(deal.store)}</p>
+      <h1 class="deal-title">${escapeHTML(deal.title)}</h1>
+      <p class="deal-sold">Sold by <b>${escapeHTML(deal.store)}</b> <span aria-hidden="true">&middot;</span> Condition: ${escapeHTML(condition)}</p>
+
+      <div class="price-panel">
+        <div><span class="panel-label">Sale price</span><strong class="sale-price">${money(deal.price)}</strong></div>
+        <div class="price-side"><span>Usual price <s>${money(deal.was)}</s></span><strong class="save-badge">Save ${money(saved)} <span>${off}% off</span></strong></div>
+      </div>
+
+      <div class="score-panel ${verdictClass}">
+        <div class="big-score">${score.score}<small>/100</small></div>
+        <div class="score-copy">
+          <span class="verdict ${verdictClass}">${score.verdict}</span>
+          <h2>Deal score</h2>
+          <p>${escapeHTML(score.reason)}</p>
+          <div class="score-math"><span>Discount ${Math.round(score.discount)}%</span><span>${escapeHTML(deal.category)} median ${categoryMedian}%</span><span>Gap ${gapLabel}</span></div>
+        </div>
+      </div>
+
+      <a class="open-btn" href="${escapeHTML(deal.url)}" target="_blank" rel="noopener">Open at ${escapeHTML(deal.store)} ${externalIcon()}</a>
+
+      <dl class="meta">
+        <div><dt>Store</dt><dd>${escapeHTML(deal.store)}</dd></div>
+        <div><dt>Condition</dt><dd>${escapeHTML(condition)}</dd></div>
+        <div><dt>Price checked</dt><dd>${checkStamp(checked)}</dd></div>
+        <div><dt>Read from</dt><dd>${escapeHTML(deal.source)}</dd></div>
+        <div><dt>Listing</dt><dd>eBay item ${escapeHTML(deal.id)}</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <div class="detail-grid">
+    <section class="panel math-panel">
+      <h2>Price math</h2>
+      <div class="math-line"><span>Usual price</span><b>${money(deal.was)}</b></div>
+      <div class="math-line"><span>Sale price</span><b>${money(deal.price)}</b></div>
+      <div class="math-line"><span>Amount saved</span><b>${money(saved)}</b></div>
+      <div class="math-line"><span>Discount</span><b>${score.discount.toFixed(1)}% off</b></div>
+      <p class="math-note">${money(saved)} divided by ${money(deal.was)} is ${score.discount.toFixed(1)}% off. That discount is compared with the ${escapeHTML(deal.category)} median of ${categoryMedian}%, a gap of ${gapLabel}.</p>
+    </section>
+    ${sidePanel}
+  </div>
+
+  ${compareHTML(deal, deals)}
+  ${railHTML(deal, deals)}
+  ${footerHTML()}
+</main>`;
+}
+
+export function notFoundHTML(deals) {
+  return `<header class="masthead">
+  <div class="mast-inner">
+    <a class="brand" href="#/" aria-label="DROP TRACE home"><span class="brand-word">DROP <em>TRACE</em></span><span class="brand-tag">BF26 deal index</span></a>
+    <p class="promise">Black Friday deals, traced to the price the store posted.</p>
+  </div>
+</header>
+<main class="missing">
+  <span class="missing-code">404 / no trace</span>
+  <h1>That deal is not on this board.</h1>
+  <p>The listing id does not match any of the ${deals.length} deals parsed from the eBay Deals page.</p>
+  <a class="open-btn" href="#/">Back to the board ${arrowIcon()}</a>
+</main>
+${footerHTML()}`;
 }

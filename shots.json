@@ -1,5 +1,5 @@
 [
-  { "file": "1-deals.jpg", "path": "#/", "viewport": { "width": 1280, "height": 800 } },
-  { "file": "2-deal.jpg", "path": "#/deal/dyson-v9", "viewport": { "width": 1280, "height": 800 } },
-  { "file": "3-deal-phone.jpg", "path": "#/deal/airpods-pro-3", "viewport": { "width": 390, "height": 844 } }
+  { "file": "1-cover.jpg", "path": "#/?off=50", "viewport": { "width": 1024, "height": 640 } },
+  { "file": "2-filtered.jpg", "path": "#/?q=refurbished&off=20&store=eBay", "viewport": { "width": 1024, "height": 640 } },
+  { "file": "3-deal.jpg", "path": "#/deal/407299346751", "viewport": { "width": 1024, "height": 640 }, "scrollY": 94 }
 ]

@@ -1,0 +1,12 @@
+# BUILD DONE
+
+Dossier: `out/dossier.json`, 293,547 bytes.
+
+Files changed:
+- `main.ts` — added the `SITE_NAME = 'DROP TRACE'` constant, one log line before the copy, and a guard that exits with a clear message when `app/index.html` is missing. The `buildDossier` call and its options are unchanged.
+- `README.md` — new: what DROP TRACE is, how to run it, how the deals were checked, and the three live make.fun badges.
+- `work/BUILD_DONE` — this file.
+
+Generated: `out/app/`, `out/screenshots/`, and `out/dossier.json` (written by `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`).
+
+Summary: DROP TRACE is finished as a hand-in. The existing 77-deal eBay Deals board in `app/` was left untouched, and the missing entry pieces were completed around it: `main.ts` now identifies the site, logs once before copying, and refuses to run without `app/index.html` while preserving the dossier builder call byte for byte; `README.md` documents the project, the local server, the price-check method, and links the three live badges to the bounty page. The build ran cleanly, produced `out/dossier.json` at 293,547 bytes with the site and three screenshots copied alongside it, and no commits, pushes, submissions, package installs or browser sessions were performed.

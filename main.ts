@@ -23,6 +23,15 @@ import { buildDossier } from './vendor/makefun-frontend.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const SITE_NAME = 'DROP TRACE';
+
+console.log(`${SITE_NAME}: copying the deal board and writing its dossier to ${out}`);
+
+const appIndex = join(here, 'app', 'index.html');
+if (!existsSync(appIndex)) {
+  console.error(`${SITE_NAME}: app/index.html is missing; cannot copy the site into ${out}.`);
+  process.exit(1);
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'app'), join(out, 'app'), { recursive: true });
