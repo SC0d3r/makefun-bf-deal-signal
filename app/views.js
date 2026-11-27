@@ -95,7 +95,7 @@ function cardHTML(deal, index) {
       <h2 class="card-title">${escapeHTML(deal.title)}</h2>
       <p class="card-meta"><b>${escapeHTML(deal.store)}</b> <span aria-hidden="true">&middot;</span> ${escapeHTML(deal.category)}</p>
       <div class="price-row"><strong class="price">${money(deal.price)}</strong><s class="was">${money(deal.was)}</s></div>
-      <div class="card-foot"><span class="checked">Checked ${checkClock(deal.checked)}</span><span class="go">Deal page</span></div>
+      <div class="card-foot"><span class="checked">Checked ${checkDay(deal.checked).replace(/ \d{4}$/, '')} &middot; ${checkClock(deal.checked)}</span><span class="go">Deal page</span></div>
     </div>
   </a>
 </article>`;
