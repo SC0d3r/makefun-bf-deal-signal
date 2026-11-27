@@ -438,6 +438,7 @@ s { text-decoration-thickness: 1.5px; }
 }
 
 .deal-card {
+  position: relative;
   min-width: 0;
   background: var(--paper);
   color: var(--paper-ink);
@@ -596,6 +597,28 @@ s { text-decoration-thickness: 1.5px; }
   color: var(--paper-ink);
   font-weight: 800;
   text-transform: uppercase;
+}
+
+.store-link {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--paper-ink);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+.store-link svg {
+  width: 10px;
+  height: 10px;
 }
 
 .no-results {
