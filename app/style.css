@@ -185,9 +185,10 @@ s { text-decoration-thickness: 1.5px; }
 }
 .stat span {
   color: var(--muted);
-  font: 700 9px/1.15 var(--mono);
+  font: 700 12px/1.15 var(--mono);
   text-transform: uppercase;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
 }
 .stat.best b { color: var(--hot); }
 .stat.caught b { color: #d9a45b; }
@@ -505,8 +506,8 @@ s { text-decoration-thickness: 1.5px; }
   background: var(--ink);
   color: var(--lime);
   border-radius: 2px;
-  font: 800 13px/1 var(--mono);
-  letter-spacing: -0.02em;
+  font: 800 15px/1 var(--sans);
+  letter-spacing: 0.01em;
 }
 .flag.hot { background: var(--hot); color: #fff; }
 
@@ -558,7 +559,7 @@ s { text-decoration-thickness: 1.5px; }
 }
 .card-verdict .cv-word {
   flex: none;
-  font: 800 8.5px/1 var(--mono);
+  font: 800 9.5px/1 var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   opacity: 0.82;
@@ -573,7 +574,7 @@ s { text-decoration-thickness: 1.5px; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .card-verdict.above { background: rgba(118, 158, 28, 0.16); color: #3b4a17; }
 .card-verdict.above .cv-delta { color: #2c3a09; }
@@ -1296,7 +1297,7 @@ s { text-decoration-thickness: 1.5px; }
   .stat:nth-child(2n) { border-right: 0; }
   .stat:nth-child(n + 3) { border-bottom: 0; }
   .stat b { font-size: 25px; }
-  .stat span { font-size: 8.5px; }
+  .stat span { font-size: 10px; }
 
   .board-tools {
     position: sticky;
@@ -1384,7 +1385,7 @@ s { text-decoration-thickness: 1.5px; }
     border-right: 1px solid rgba(26, 28, 22, 0.13);
   }
   .card-media img { object-fit: cover; }
-  .flag { font-size: 10px; padding: 4px 5px; }
+  .flag { font-size: 12.5px; padding: 4px 7px; }
   .score { min-width: 43px; font-size: 18px; padding: 4px 5px; }
   .score small { font-size: 6.5px; }
   .card-body { padding: 8px 9px 8px; gap: 3px; }
@@ -1392,7 +1393,7 @@ s { text-decoration-thickness: 1.5px; }
   .card-verdict { gap: 4px; padding: 5px 7px 6px; }
   .card-verdict .cv-word { font-size: 10px; }
   .card-verdict .cv-delta { font-size: 21px; }
-  .card-verdict .cv-base { margin-left: auto; font-size: 10.5px; text-align: right; }
+  .card-verdict .cv-base { margin-left: auto; font-size: 13px; text-align: right; }
   .card-meta { font-size: 10.5px; }
   .price { font-size: 23px; }
   .card-foot { font-size: 9px; }

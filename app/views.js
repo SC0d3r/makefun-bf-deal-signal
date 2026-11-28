@@ -143,7 +143,7 @@ function cardHTML(deal, index) {
       <h2 class="card-title">${escapeHTML(cardTitle(deal))}</h2>
       <p class="card-meta"><b>${escapeHTML(storeLabel(deal.store))}</b> <span aria-hidden="true">&middot;</span> ${escapeHTML(deal.category)}</p>
       <div class="price-row"><strong class="price">${money(deal.price)}</strong><s class="was">${money(deal.was)}</s></div>
-      <p class="card-verdict ${barClass}"><span class="cv-word">${barWord}</span><b class="cv-delta">${score.gapShown >= 0 ? '+' : '-'}${Math.abs(score.gapShown).toFixed(1)}</b><span class="cv-base">pts vs ${score.categoryMedian.toFixed(1)}% ${escapeHTML(deal.category)} median &middot; n=${countFor(deal.category)}</span></p>
+      <p class="card-verdict ${barClass}"><span class="cv-word">${barWord}</span><b class="cv-delta">${score.gapShown >= 0 ? '+' : '-'}${Math.abs(score.gapShown).toFixed(1)}</b><span class="cv-base">vs ${score.categoryMedian.toFixed(1)}% ${escapeHTML(deal.category)} median</span></p>
       <div class="card-foot"><span class="checked">eBay Deals &middot; ${checkDay(deal.checked).replace(/ \d{4}$/, '')} ${checkClock(deal.checked)}</span></div>
     </div>
   </a>
@@ -217,7 +217,7 @@ export function boardHTML(deals, state) {
   <div class="stat"><b>${stats.median}%</b><span>site median</span></div>
   <div class="stat best"><b>${stats.best}%</b><span>best discount</span></div>
   <div class="stat"><b>${audit.below}</b><span>below median</span></div>
-  <div class="stat caught" title="Routine: no better than the category's usual discount"><b>${audit.routine}</b><span>routine discounts</span></div>
+  <div class="stat caught" title="Routine: no better than the category's usual discount"><b>${audit.routine}</b><span>routine deals</span></div>
   <div class="stat shown"><b id="stat-shown">${visible.length}</b><span>shown now</span></div>
 </section>
 
