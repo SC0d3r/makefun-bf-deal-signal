@@ -36,12 +36,17 @@ export function median(values) {
 }
 
 const categoryMedians = new Map();
+const categoryCounts = new Map();
 for (const deal of deals) {
   if (!categoryMedians.has(deal.category)) categoryMedians.set(deal.category, []);
   categoryMedians.get(deal.category).push(discountOf(deal));
 }
 for (const [category, values] of categoryMedians) {
+  categoryCounts.set(category, values.length);
   categoryMedians.set(category, median(values));
+}
+export function countFor(category) {
+  return categoryCounts.get(category) || deals.length;
 }
 
 const overallMedian = median(deals.map(discountOf));
@@ -132,6 +137,17 @@ export function scoreOf(deal) {
   return result;
 }
 
+const KEEP_UPPER = new Set(['EDT', 'EDP', 'USB', 'LED', 'OLED', 'LCD', 'GPS', 'HDMI', 'SSD', 'HDD', 'CPU', 'GPU', 'RAM', 'SPF', 'RGB', 'NFC', 'SIM', 'ESIM', 'TV', 'PC', 'VR', 'AR', 'AI', 'GB', 'TB', 'MB', 'MAH', 'PSU', 'UHD', 'HD', '4K', '8K', 'XL', 'XXL', 'BMW', 'SUV', 'ATV']);
+
+function normalizeCase(title) {
+  return title.split(' ').map((word) => {
+    const bare = word.replace(/[^A-Za-z]/g, '');
+    if (bare.length < 4 || KEEP_UPPER.has(bare)) return word;
+    if (!/^[A-Z0-9/&.-]+$/.test(word) || !/[A-Z]/.test(word)) return word;
+    return word.charAt(0) + word.slice(1).toLowerCase();
+  }).join(' ');
+}
+
 export function displayTitle(deal) {
   let title = String(deal.title || '').replace(/\s+/g, ' ').trim();
   const parts = title.split(' ');
@@ -140,7 +156,12 @@ export function displayTitle(deal) {
   if (code && parts.length > 3 && title.length > 40) {
     title = parts.slice(0, -1).join(' ');
   }
-  return title.replace(/[\s,;:|/\-]+$/, '').trim();
+  return normalizeCase(title.replace(/[\s,;:|/\-]+$/, '').trim());
+}
+
+export function storeLabel(store) {
+  const value = String(store || '').trim();
+  return /^ebay$/i.test(value) ? 'eBay marketplace' : value;
 }
 
 export function sourceLabel(deal) {
@@ -150,6 +171,35 @@ export function sourceLabel(deal) {
     .replace(/,\s*read\s+.*$/i, '')
     .replace(/\s*-\s*save\s.*$/i, '')
     .trim() || 'eBay Deals';
+}
+
+export function auditStats(list) {
+  let below = 0;
+  let above = 0;
+  let routine = 0;
+  let under15 = 0;
+  for (const deal of list) {
+    const score = scoreOf(deal);
+    if (score.gapShown < 0) below += 1; else above += 1;
+    if (score.verdict === 'Thin') routine += 1;
+    if (score.discount < 15) under15 += 1;
+  }
+  return { total: list.length, below, above, routine, under15 };
+}
+
+export function cardTitle(deal) {
+  const full = displayTitle(deal);
+  const bar = full.indexOf(' | ');
+  let title = bar > 24 ? full.slice(0, bar) : full;
+  const letters = title.replace(/[^A-Za-z]/g, '');
+  const upper = title.replace(/[^A-Z]/g, '').length;
+  const budget = letters.length > 0 && upper / letters.length > 0.5 ? 64 : 74;
+  if (title.length > budget) {
+    const cut = title.slice(0, budget);
+    const space = cut.lastIndexOf(' ');
+    title = `${(space > 40 ? cut.slice(0, space) : cut).replace(/[\s,;:|/\-]+$/, '')}\u2026`;
+  }
+  return title;
 }
 
 export function boardStats(list) {

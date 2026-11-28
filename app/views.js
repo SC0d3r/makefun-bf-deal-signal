@@ -2,17 +2,21 @@
 // the parsed eBay data is escaped before it reaches the page.
 
 import {
+  auditStats,
   boardStats,
+  cardTitle,
   checkClock,
   checkDay,
   checkStamp,
   discountOf,
   displayTitle,
   escapeHTML,
+  countFor,
   medianFor,
   money,
   scoreOf,
   sourceLabel,
+  storeLabel,
 } from './format.js';
 import { arrowIcon, categoryIcon, externalIcon, searchIcon } from './icons.js';
 
@@ -31,7 +35,7 @@ const SORTS = [
   { value: 'checked', label: 'Recently checked' },
 ];
 
-export const DEFAULT_STATE = { q: '', category: 'All', discount: 0, store: 'All', sort: 'score' };
+export const DEFAULT_STATE = { q: '', category: 'All', discount: 0, store: 'All', vs: 'all', sort: 'score' };
 
 function uniqueStores(deals) {
   const counts = new Map();
@@ -53,6 +57,9 @@ export function filterDeals(deals, state) {
     if (state.category !== 'All' && deal.category !== state.category) return false;
     if (state.store !== 'All' && deal.store !== state.store) return false;
     if (discountOf(deal) < state.discount) return false;
+    if (state.vs === 'above' && scoreOf(deal).gapShown < 0) return false;
+    if (state.vs === 'below' && scoreOf(deal).gapShown >= 0) return false;
+    if (state.vs === 'routine' && scoreOf(deal).verdict !== 'Thin') return false;
     if (tokens.length) {
       const haystack = `${deal.title} ${deal.store} ${deal.category}`.toLowerCase();
       if (!tokens.every((token) => haystack.includes(token))) return false;
@@ -76,12 +83,51 @@ export function countLine(shown, total) {
   return `Showing ${shown} of ${total} deals`;
 }
 
-const VERDICT_WORD = { Standout: 'Great deal', Strong: 'Good deal', Fair: 'Fair price', Thin: 'Thin deal' };
+const VERDICT_WORD = { Standout: 'Great deal', Strong: 'Good deal', Fair: 'Fair price', Thin: 'Routine' };
+
+const titleCanvas = document.createElement('canvas');
+const titleCtx = titleCanvas.getContext('2d');
+
+function linesUsed(words, maxW) {
+  let lines = 1;
+  let lineW = 0;
+  for (const word of words) {
+    const w = titleCtx.measureText(`${word} `).width;
+    if (lineW === 0) lineW = w;
+    else if (lineW + w <= maxW) lineW += w;
+    else { lines += 1; lineW = w; }
+    if (lines > 2) return lines;
+  }
+  return lines;
+}
+
+export function fitCardTitles(root) {
+  const titles = [...root.querySelectorAll('.card-title')];
+  if (titles.length === 0) return;
+  const style = getComputedStyle(titles[0]);
+  titleCtx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const maxW = titles[0].clientWidth - 2;
+  if (maxW <= 0) return;
+  for (const el of titles) {
+    const text = el.textContent.replace(/\s+/g, ' ').trim();
+    if (titleCtx.measureText(text).width <= maxW * 1.9) continue;
+    const words = text.replace(/\u2026$/, '').trim().split(' ');
+    while (words.length > 3 && linesUsed([...words, '\u2026'], maxW) > 2) words.pop();
+    while (words.length > 3 && /[^A-Za-z0-9]+$/.test(words[words.length - 1])) words.pop();
+    const CONNECTORS = new Set(['in', 'on', 'for', 'by', 'with', 'and', 'the', 'of', 'to', 'a', 'an', 'at', 'from', 'new', 'refurbished', 'used', 'open', 'box']);
+    while (words.length > 3 && CONNECTORS.has(words[words.length - 1].toLowerCase())) words.pop();
+    el.textContent = `${words.join(' ').replace(/[\s,;:|/\-]+$/, '')}\u2026`;
+  }
+}
 
 function cardHTML(deal, index) {
   const score = scoreOf(deal);
-  const off = Math.round(score.discount);
+  const off = score.discount.toFixed(1);
+  const condition = deal.condition || 'Condition not stated';
+  const caveat = /^(new)$/i.test(condition) ? '' : ' caveat';
   const verdictClass = score.verdict.toLowerCase();
+  const barClass = score.verdict === 'Thin' ? 'routine' : (score.gapShown >= 0 ? 'above' : 'below');
+  const barWord = score.verdict === 'Thin' ? 'Routine' : (score.gapShown >= 0 ? 'Above' : 'Below');
   const verdict = VERDICT_WORD[score.verdict] || score.verdict;
   const loading = index < 8 ? 'eager' : 'lazy';
   const priority = index < 4 ? 'high' : 'auto';
@@ -93,10 +139,11 @@ function cardHTML(deal, index) {
       <span class="score ${verdictClass}" title="Deal score ${score.score} of 100: ${verdict}"><span class="score-label">Deal score</span><b>${score.score}</b><small>${verdict}</small></span>
     </div>
     <div class="card-body">
-      <span class="card-cat">${categoryIcon(deal.category)}${escapeHTML(deal.category)}</span>
-      <h2 class="card-title">${escapeHTML(displayTitle(deal))}</h2>
-      <p class="card-meta"><b>${escapeHTML(deal.store)}</b> <span aria-hidden="true">&middot;</span> ${escapeHTML(deal.category)}</p>
+      <span class="card-cat${caveat}">${escapeHTML(condition)}</span>
+      <h2 class="card-title">${escapeHTML(cardTitle(deal))}</h2>
+      <p class="card-meta"><b>${escapeHTML(storeLabel(deal.store))}</b> <span aria-hidden="true">&middot;</span> ${escapeHTML(deal.category)}</p>
       <div class="price-row"><strong class="price">${money(deal.price)}</strong><s class="was">${money(deal.was)}</s></div>
+      <p class="card-verdict ${barClass}"><span class="cv-word">${barWord}</span><b class="cv-delta">${score.gapShown >= 0 ? '+' : '-'}${Math.abs(score.gapShown).toFixed(1)}</b><span class="cv-base">pts vs ${score.categoryMedian.toFixed(1)}% ${escapeHTML(deal.category)} median &middot; n=${countFor(deal.category)}</span></p>
       <div class="card-foot"><span class="checked">eBay Deals &middot; ${checkDay(deal.checked).replace(/ \d{4}$/, '')} ${checkClock(deal.checked)}</span></div>
     </div>
   </a>
@@ -140,6 +187,7 @@ function footerHTML() {
 
 export function boardHTML(deals, state) {
   const stats = boardStats(deals);
+  const audit = auditStats(deals);
   const counts = categoryCounts(deals);
   const visible = filterDeals(deals, state);
   const checked = deals[0] ? deals[0].checked : '';
@@ -150,6 +198,11 @@ export function boardHTML(deals, state) {
   const discountChips = DISCOUNTS
     .map((option) => chip(option.label, option.value, state.discount === option.value))
     .join('');
+  const checkChips = [
+    chip('Above median', 'above', state.vs === 'above', ` <span class="n">${audit.above}</span>`),
+    chip('Below median', 'below', state.vs === 'below', ` <span class="n">${audit.below}</span>`),
+    chip('Routine', 'routine', state.vs === 'routine', ` <span class="n">${audit.routine}</span>`),
+  ].join('');
 
   return `<header class="masthead">
   <div class="mast-inner">
@@ -161,9 +214,10 @@ export function boardHTML(deals, state) {
 
 <section class="stats" aria-label="Board stats">
   <div class="stat"><b>${stats.total}</b><span>listings read</span></div>
-  <div class="stat"><b>${stats.median}%</b><span>median discount</span></div>
+  <div class="stat"><b>${stats.median}%</b><span>site median</span></div>
   <div class="stat best"><b>${stats.best}%</b><span>best discount</span></div>
-  <div class="stat"><b>${stats.stores}</b><span>stores swept</span></div>
+  <div class="stat"><b>${audit.below}</b><span>below median</span></div>
+  <div class="stat caught" title="Routine: no better than the category's usual discount"><b>${audit.routine}</b><span>routine discounts</span></div>
   <div class="stat shown"><b id="stat-shown">${visible.length}</b><span>shown now</span></div>
 </section>
 
@@ -173,11 +227,12 @@ export function boardHTML(deals, state) {
       <span class="search-icon">${searchIcon()}</span>
       <span class="sr-only">Search deals</span>
       <input id="search" type="search" inputmode="search" autocomplete="off" value="${escapeHTML(state.q)}" placeholder="Search product, store or category">
+      <button type="button" class="search-clear" id="clear-search" aria-label="Clear search"${state.q ? '' : ' hidden'}>&times;</button>
       <span class="kbd" aria-hidden="true">/</span>
     </label>
     <div class="result-count" id="result-count" aria-live="polite">${countLine(visible.length, deals.length)}</div>
     <div class="select-group">
-      <label class="select-wrap"><span>Store</span><select id="store-select"><option value="All"${state.store === 'All' ? ' selected' : ''}>All stores (${deals.length})</option>${storeOptions(deals, state.store)}</select></label>
+      <label class="select-wrap"><span>Store</span><select id="store-select"><option value="All"${state.store === 'All' ? ' selected' : ''}>All stores</option>${storeOptions(deals, state.store)}</select></label>
       <label class="select-wrap"><span>Sort</span><select id="sort-select">${sortOptions(state.sort)}</select></label>
       <button type="button" class="clear-btn" id="clear-filters">Clear filters</button>
     </div>
@@ -190,18 +245,21 @@ export function boardHTML(deals, state) {
     </div>
   </div>
 
-  <div class="filters">
+  <div class="filters filters-split">
     <div class="filter-group" id="discount-chips">
       <span class="filter-label">Discount</span>
       ${discountChips}
     </div>
-    <div class="check-stamp"><span class="pulse" aria-hidden="true"></span>Read from eBay Deals &middot; ${checkDay(checked).replace(/ \d{4}$/, '')} ${checkClock(checked)}</div>
+    <div class="filter-group" id="check-chips">
+      <span class="filter-label">Check</span>
+      ${checkChips}
+    </div>
   </div>
 </section>
 
 <div class="board-head">
-  <h1>Today's board</h1>
-  <p><b id="result-summary">${countLine(visible.length, deals.length)}</b> <span aria-hidden="true">&middot;</span> Sorted by <span id="sort-label">${escapeHTML(sortLabel)}</span></p>
+  <h1>Latest board</h1>
+  <p><b id="result-summary">${countLine(visible.length, deals.length)}</b> <span aria-hidden="true">&middot;</span> <span id="audit-line">${audit.below} below median &middot; ${audit.routine} routine</span> <span aria-hidden="true">&middot;</span> Sorted by <span id="sort-label">${escapeHTML(sortLabel)}</span></p>
 </div>
 
 <main class="deal-grid" id="deal-grid">${dealGridHTML(visible)}</main>
@@ -286,7 +344,7 @@ export function dealHTML(deal, deals) {
   const verdictClass = score.verdict.toLowerCase();
   const gap = score.gapShown;
   const gapLabel = `${gap >= 0 ? '+' : ''}${gap.toFixed(1)} pts`;
-  const condition = deal.condition || 'Not stated in title';
+  const condition = deal.condition || 'As listed';
   const promo = deal.promo || '';
   const checked = deal.checked;
   const source = sourceLabel(deal);
@@ -338,21 +396,30 @@ export function dealHTML(deal, deals) {
     <div class="deal-intro">
       <p class="eyebrow">${categoryIcon(deal.category)}${escapeHTML(deal.category)} <span aria-hidden="true">/</span> deal detail</p>
       <h1 class="deal-title">${escapeHTML(displayTitle(deal))}</h1>
-      <p class="deal-sold">Sold by <b>${escapeHTML(deal.store)}</b> <span aria-hidden="true">&middot;</span> Condition: ${escapeHTML(condition)}</p>
+      <p class="deal-sold">Sold by <b>${escapeHTML(storeLabel(deal.store))}</b> <span aria-hidden="true">&middot;</span> Condition: ${escapeHTML(condition)}</p>
 
       <div class="price-panel">
-        <div><span class="panel-label">Sale price</span><strong class="sale-price">${money(deal.price)}</strong></div>
-        <div class="price-side"><span>Usual price <s>${money(deal.was)}</s></span><strong class="save-badge">Save ${money(saved)} <span>${off}% off</span></strong></div>
+        <div class="price-main">
+          <span class="panel-label">Sale price</span>
+          <strong class="sale-price">${money(deal.price)}</strong>
+          <span class="was-line"><span class="was-label">Was</span> <s>${money(deal.was)}</s></span>
+        </div>
+        <div class="price-side"><strong class="save-badge"><span class="save-pct">${off}% OFF</span><span class="save-amt">Save ${money(saved)}</span></strong></div>
       </div>
 
       <div class="score-panel ${verdictClass}">
-        <div class="big-score">${score.score}<small>/100</small></div>
+        <div class="big-score"><span class="big-score-word">Deal score</span><b>${score.score}</b><small>/100</small></div>
         <div class="score-copy">
           <span class="verdict ${verdictClass}">${VERDICT_WORD[score.verdict] || score.verdict}</span>
-          <h2>Deal score</h2>
+          <h2>${escapeHTML(deal.category)} check</h2>
           <p>${escapeHTML(score.reason)}</p>
-          <div class="score-math"><span>Discount ${score.discount.toFixed(1)}%</span><span>${escapeHTML(deal.category)} median ${score.categoryMedian.toFixed(1)}%</span><span>Gap ${gapLabel}</span></div>
         </div>
+      </div>
+
+      <div class="audit-strip" aria-label="Category audit">
+        <div><b>${off}%</b><span>discount</span></div>
+        <div><b>${score.categoryMedian.toFixed(1)}%</b><span>${escapeHTML(deal.category)} median</span></div>
+        <div><b>${gapLabel}</b><span>vs median</span></div>
       </div>
 
       <a class="open-btn" href="${escapeHTML(deal.url)}" target="_blank" rel="noopener">Open at ${escapeHTML(deal.store)} ${externalIcon()}</a>

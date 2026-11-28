@@ -6,12 +6,13 @@
 //   #/deal/<listing id>    one deal
 
 import { deals } from './data.js';
-import { DEFAULT_STATE, boardHTML, countLine, dealGridHTML, dealHTML, filterDeals, notFoundHTML } from './views.js';
+import { DEFAULT_STATE, boardHTML, countLine, dealGridHTML, dealHTML, filterDeals, fitCardTitles, notFoundHTML } from './views.js';
 
 const root = document.getElementById('app');
 const CATEGORIES = new Set(['All', ...deals.map((deal) => deal.category)]);
 const STORES = new Set(['All', ...deals.map((deal) => deal.store)]);
 const SORTS = new Set(['score', 'discount', 'price', 'checked']);
+const CHECKS = new Set(['all', 'above', 'below', 'routine']);
 const DISCOUNTS = new Set([0, 20, 40, 50, 60]);
 
 let state = { ...DEFAULT_STATE };
@@ -31,6 +32,7 @@ function readLocation() {
       category: CATEGORIES.has(params.get('cat')) ? params.get('cat') : 'All',
       discount: DISCOUNTS.has(discount) ? discount : 0,
       store: STORES.has(params.get('store')) ? params.get('store') : 'All',
+      vs: CHECKS.has(params.get('vs')) ? params.get('vs') : 'all',
       sort: SORTS.has(params.get('sort')) ? params.get('sort') : 'score',
     },
   };
@@ -42,6 +44,7 @@ function writeHash(next) {
   if (next.category !== 'All') params.set('cat', next.category);
   if (next.discount) params.set('off', String(next.discount));
   if (next.store !== 'All') params.set('store', next.store);
+  if (next.vs !== 'all') params.set('vs', next.vs);
   if (next.sort !== 'score') params.set('sort', next.sort);
   const query = params.toString();
   history.replaceState(null, '', '#/' + (query ? '?' + query : ''));
@@ -63,11 +66,11 @@ function refreshResults() {
   const summary = document.getElementById('result-summary');
   const shown = document.getElementById('stat-shown');
   const clearSearch = document.getElementById('clear-search');
-  if (grid) grid.innerHTML = dealGridHTML(visible);
+  if (grid) { grid.innerHTML = dealGridHTML(visible); fitCardTitles(grid); }
   if (count) count.textContent = countLine(visible.length, deals.length);
   if (summary) summary.textContent = countLine(visible.length, deals.length);
   if (shown) shown.textContent = String(visible.length);
-  if (clearSearch) clearSearch.disabled = state.q.length === 0;
+  if (clearSearch) clearSearch.hidden = state.q.length === 0;
   const sortLabel = document.getElementById('sort-label');
   if (sortLabel) {
     const labels = { score: 'Deal score', discount: 'Biggest discount', price: 'Price low to high', checked: 'Recently checked' };
@@ -81,6 +84,7 @@ function bindBoard() {
   const clearFilters = document.getElementById('clear-filters');
   const categoryChips = document.getElementById('category-chips');
   const discountChips = document.getElementById('discount-chips');
+  const checkChips = document.getElementById('check-chips');
   const storeSelect = document.getElementById('store-select');
   const sortSelect = document.getElementById('sort-select');
 
@@ -118,6 +122,15 @@ function bindBoard() {
     if (!button) return;
     state.discount = Number(button.dataset.value);
     setPressed(discountChips, state.discount);
+    writeHash(state);
+    refreshResults();
+  });
+
+  checkChips?.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-value]');
+    if (!button) return;
+    state.vs = state.vs === button.dataset.value ? 'all' : button.dataset.value;
+    setPressed(checkChips, state.vs);
     writeHash(state);
     refreshResults();
   });
@@ -162,6 +175,7 @@ function render() {
   } else {
     state = locationState.state;
     root.innerHTML = boardHTML(deals, state);
+    fitCardTitles(root);
     document.title = 'DROP TRACE | Black Friday deals, price checked';
     bindBoard();
   }

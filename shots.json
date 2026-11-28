@@ -1,7 +1,7 @@
 [
   {
     "file": "1-cover.jpg",
-    "path": "#/?off=50",
+    "path": "#/?cat=Beauty&sort=price",
     "viewport": {
       "width": 1024,
       "height": 640
@@ -9,12 +9,12 @@
   },
   {
     "file": "2-filtered.jpg",
-    "path": "#/?q=vacuum&cat=Home&off=20&store=eBay",
+    "path": "#/?q=perfume&cat=Beauty&vs=below",
     "viewport": {
       "width": 640,
       "height": 400
     },
-    "scrollY": 190
+    "scrollY": 206
   },
   {
     "file": "3-deal.jpg",
@@ -23,6 +23,6 @@
       "width": 1024,
       "height": 640
     },
-    "scrollY": 55
+    "scrollY": 18
   }
 ]
