@@ -694,6 +694,20 @@ s { text-decoration-thickness: 1.5px; }
   align-items: stretch;
 }
 
+.deal-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.deal-side .deal-media { flex: 1; }
+.deal-side .meta {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+}
+
 .deal-media {
   position: relative;
   padding: 12px;

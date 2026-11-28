@@ -323,10 +323,17 @@ export function dealHTML(deal, deals) {
   </nav>
 
   <section class="deal-hero">
-    <div class="deal-media">
-      <div class="media-frame">
-        <img src="${escapeHTML(deal.img)}" alt="${escapeHTML(deal.title)}" width="320" height="320" fetchpriority="high" decoding="async">
+    <div class="deal-side">
+      <div class="deal-media">
+        <div class="media-frame">
+          <img src="${escapeHTML(deal.img)}" alt="${escapeHTML(deal.title)}" width="320" height="320" fetchpriority="high" decoding="async">
+        </div>
       </div>
+      <dl class="meta">
+        <div><dt>Price checked</dt><dd>${checkStamp(checked)}</dd></div>
+        <div><dt>Read from</dt><dd>${escapeHTML(source)}</dd></div>
+        <div><dt>Listing</dt><dd>eBay item ${escapeHTML(deal.id)}</dd></div>
+      </dl>
     </div>
     <div class="deal-intro">
       <p class="eyebrow">${categoryIcon(deal.category)}${escapeHTML(deal.category)} <span aria-hidden="true">/</span> deal detail</p>
@@ -349,12 +356,6 @@ export function dealHTML(deal, deals) {
       </div>
 
       <a class="open-btn" href="${escapeHTML(deal.url)}" target="_blank" rel="noopener">Open at ${escapeHTML(deal.store)} ${externalIcon()}</a>
-
-      <dl class="meta">
-        <div><dt>Price checked</dt><dd>${checkStamp(checked)}</dd></div>
-        <div><dt>Read from</dt><dd>${escapeHTML(source)}</dd></div>
-        <div><dt>Listing</dt><dd>eBay item ${escapeHTML(deal.id)}</dd></div>
-      </dl>
     </div>
   </section>
 
